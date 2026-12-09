@@ -4,7 +4,7 @@ import cors from "cors";
 import dotenv from "dotenv";
 import path from "path";
 
-import db from "./config/db.js";
+import { checkDatabaseConnection } from "./config/db.js";
 import blogRoutes from "./routes/blogRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
 
@@ -12,12 +12,18 @@ dotenv.config();
 
 const app = express();
 
+// Render port configuration
+const PORT = process.env.PORT || 5000;
+const HOST = "0.0.0.0";
+
 // CORS configuration
+const allowedOrigins = process.env.CLIENT_URL
+  ? process.env.CLIENT_URL.split(",").map((url) => url.trim())
+  : ["http://localhost:5173"];
+
 app.use(
   cors({
-    origin: process.env.CLIENT_URL
-      ? process.env.CLIENT_URL.split(",").map((url) => url.trim())
-      : "http://localhost:5173",
+    origin: allowedOrigins,
     credentials: true,
   })
 );
@@ -76,32 +82,31 @@ app.use((error, req, res, next) => {
   });
 });
 
-// Render port configuration
-const PORT = process.env.PORT || 5000;
-const HOST = "0.0.0.0";
+// Start HTTP server first
+const startServer = () => {
+  const server = app.listen(PORT, HOST, async () => {
+    console.log("------------------------------------");
+    console.log("BlogSphere backend started!");
+    console.log(`Server: http://${HOST}:${PORT}`);
+    console.log("------------------------------------");
 
-// Start server after checking database connection
-const startServer = async () => {
-  try {
-    const connection = await db.getConnection();
+    // Check database after HTTP server starts
+    const connected = await checkDatabaseConnection();
 
-    console.log("MySQL database connected successfully!");
-
-    connection.release();
-
-    app.listen(PORT, HOST, () => {
-      console.log(
-        `BlogSphere server running on ${HOST}:${PORT}`
+    if (!connected) {
+      console.error(
+        "WARNING: Server is running, but database is unavailable."
       );
-    });
-  } catch (error) {
-    console.error(
-      "MySQL connection failed:",
-      error.message
-    );
+      console.error(
+        "Database-dependent API requests may fail until the connection is restored."
+      );
+    }
+  });
 
+  server.on("error", (error) => {
+    console.error("HTTP server startup failed:", error);
     process.exit(1);
-  }
+  });
 };
 
 startServer();
