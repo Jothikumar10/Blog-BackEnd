@@ -12,12 +12,17 @@ dotenv.config();
 
 const app = express();
 
+// CORS configuration
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || "http://localhost:5173",
+    origin: process.env.CLIENT_URL
+      ? process.env.CLIENT_URL.split(",").map((url) => url.trim())
+      : "http://localhost:5173",
+    credentials: true,
   })
 );
 
+// Body parsers
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -27,9 +32,9 @@ app.use(
   express.static(path.join(process.cwd(), "uploads"))
 );
 
-// Health check
+// Main health check
 app.get("/", (req, res) => {
-  res.send("BlogSphere Backend is running!");
+  res.status(200).send("BlogSphere Backend is running!");
 });
 
 // API health check
@@ -46,9 +51,17 @@ app.use("/api/auth", authRoutes);
 // Blog routes
 app.use("/api/blogs", blogRoutes);
 
-// Handle upload and other errors
+// Handle unknown routes
+app.use((req, res) => {
+  res.status(404).json({
+    success: false,
+    message: "API route not found",
+  });
+});
+
+// Global error handler
 app.use((error, req, res, next) => {
-  console.error(error);
+  console.error("Server Error:", error);
 
   if (error.code === "LIMIT_FILE_SIZE") {
     return res.status(400).json({
@@ -57,15 +70,17 @@ app.use((error, req, res, next) => {
     });
   }
 
-  res.status(400).json({
+  res.status(error.status || 500).json({
     success: false,
-    message: error.message || "Something went wrong",
+    message: error.message || "Internal server error",
   });
 });
 
-// Start server after checking database connection
+// Render port configuration
 const PORT = process.env.PORT || 5000;
+const HOST = "0.0.0.0";
 
+// Start server after checking database connection
 const startServer = async () => {
   try {
     const connection = await db.getConnection();
@@ -74,11 +89,17 @@ const startServer = async () => {
 
     connection.release();
 
-    app.listen(PORT, () => {
-      console.log(`BlogSphere server running on http://localhost:${PORT}`);
+    app.listen(PORT, HOST, () => {
+      console.log(
+        `BlogSphere server running on ${HOST}:${PORT}`
+      );
     });
   } catch (error) {
-    console.error("MySQL connection failed:", error.message);
+    console.error(
+      "MySQL connection failed:",
+      error.message
+    );
+
     process.exit(1);
   }
 };
