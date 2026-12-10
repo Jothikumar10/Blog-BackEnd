@@ -12,38 +12,87 @@ dotenv.config();
 
 const app = express();
 
-// Render port configuration
+// ------------------------------------
+// SERVER CONFIGURATION
+// ------------------------------------
+
 const PORT = process.env.PORT || 5000;
 const HOST = "0.0.0.0";
 
-// CORS configuration
-const allowedOrigins = process.env.CLIENT_URL
-  ? process.env.CLIENT_URL.split(",").map((url) => url.trim())
-  : ["http://localhost:5173"];
+// ------------------------------------
+// CORS CONFIGURATION
+// ------------------------------------
+
+const allowedOrigins = [
+  "http://localhost:5173",
+  "https://blog-frontend-2-uvr8.onrender.com",
+
+  ...(process.env.CLIENT_URL || "")
+    .split(",")
+    .map((url) => url.trim())
+    .filter(Boolean),
+];
 
 app.use(
   cors({
-    origin: allowedOrigins,
+    origin: (origin, callback) => {
+      // Allow requests without an origin (Postman, server-to-server, etc.)
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+
+      console.log("Blocked CORS origin:", origin);
+
+      return callback(new Error("Not allowed by CORS"));
+    },
+
     credentials: true,
+
+    methods: [
+      "GET",
+      "POST",
+      "PUT",
+      "PATCH",
+      "DELETE",
+      "OPTIONS",
+    ],
+
+    allowedHeaders: [
+      "Content-Type",
+      "Authorization",
+    ],
   })
 );
 
-// Body parsers
+// ------------------------------------
+// MIDDLEWARE
+// ------------------------------------
+
 app.use(express.json());
+
 app.use(express.urlencoded({ extended: true }));
 
-// Serve uploaded images
+// ------------------------------------
+// STATIC FILES - UPLOADED IMAGES
+// ------------------------------------
+
 app.use(
   "/uploads",
   express.static(path.join(process.cwd(), "uploads"))
 );
 
-// Main health check
+// ------------------------------------
+// MAIN ROUTE
+// ------------------------------------
+
 app.get("/", (req, res) => {
   res.status(200).send("BlogSphere Backend is running!");
 });
 
-// API health check
+// ------------------------------------
+// API HEALTH CHECK
+// ------------------------------------
+
 app.get("/api/health", (req, res) => {
   res.status(200).json({
     success: true,
@@ -51,13 +100,22 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-// Authentication routes
+// ------------------------------------
+// AUTHENTICATION ROUTES
+// ------------------------------------
+
 app.use("/api/auth", authRoutes);
 
-// Blog routes
+// ------------------------------------
+// BLOG ROUTES
+// ------------------------------------
+
 app.use("/api/blogs", blogRoutes);
 
-// Handle unknown routes
+// ------------------------------------
+// 404 - ROUTE NOT FOUND
+// ------------------------------------
+
 app.use((req, res) => {
   res.status(404).json({
     success: false,
@@ -65,7 +123,10 @@ app.use((req, res) => {
   });
 });
 
-// Global error handler
+// ------------------------------------
+// GLOBAL ERROR HANDLER
+// ------------------------------------
+
 app.use((error, req, res, next) => {
   console.error("Server Error:", error);
 
@@ -82,7 +143,10 @@ app.use((error, req, res, next) => {
   });
 });
 
-// Start HTTP server first
+// ------------------------------------
+// START SERVER
+// ------------------------------------
+
 const startServer = () => {
   const server = app.listen(PORT, HOST, async () => {
     console.log("------------------------------------");
@@ -90,16 +154,19 @@ const startServer = () => {
     console.log(`Server: http://${HOST}:${PORT}`);
     console.log("------------------------------------");
 
-    // Check database after HTTP server starts
-    const connected = await checkDatabaseConnection();
+    // Check database connection
+    try {
+      const connected = await checkDatabaseConnection();
 
-    if (!connected) {
-      console.error(
-        "WARNING: Server is running, but database is unavailable."
-      );
-      console.error(
-        "Database-dependent API requests may fail until the connection is restored."
-      );
+      if (connected) {
+        console.log("MySQL / TiDB database connected successfully!");
+      } else {
+        console.error(
+          "WARNING: Server is running, but database is unavailable."
+        );
+      }
+    } catch (error) {
+      console.error("Database connection error:", error.message);
     }
   });
 
