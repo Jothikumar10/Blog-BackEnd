@@ -26,7 +26,6 @@ const HOST = "0.0.0.0";
 const allowedOrigins = [
   "http://localhost:5173",
   "https://blog-frontend-2-uvr8.onrender.com",
-
   ...(process.env.CLIENT_URL || "")
     .split(",")
     .map((url) => url.trim())
@@ -36,18 +35,17 @@ const allowedOrigins = [
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow requests without an origin (Postman, server-to-server, etc.)
+      // Allow requests without an Origin header
       if (!origin || allowedOrigins.includes(origin)) {
         return callback(null, true);
       }
 
       console.log("Blocked CORS origin:", origin);
 
-      return callback(new Error("Not allowed by CORS"));
+      // Do not throw an Express error for a disallowed origin
+      return callback(null, false);
     },
-
     credentials: true,
-
     methods: [
       "GET",
       "POST",
@@ -56,7 +54,6 @@ app.use(
       "DELETE",
       "OPTIONS",
     ],
-
     allowedHeaders: [
       "Content-Type",
       "Authorization",
@@ -65,11 +62,10 @@ app.use(
 );
 
 // ------------------------------------
-// MIDDLEWARE
+// BODY PARSING MIDDLEWARE
 // ------------------------------------
 
 app.use(express.json());
-
 app.use(express.urlencoded({ extended: true }));
 
 // ------------------------------------
@@ -82,16 +78,12 @@ app.use(
 );
 
 // ------------------------------------
-// MAIN ROUTE
+// HEALTH CHECK ROUTES
 // ------------------------------------
 
 app.get("/", (req, res) => {
   res.status(200).send("BlogSphere Backend is running!");
 });
-
-// ------------------------------------
-// API HEALTH CHECK
-// ------------------------------------
 
 app.get("/api/health", (req, res) => {
   res.status(200).json({
@@ -101,19 +93,14 @@ app.get("/api/health", (req, res) => {
 });
 
 // ------------------------------------
-// AUTHENTICATION ROUTES
+// API ROUTES
 // ------------------------------------
 
 app.use("/api/auth", authRoutes);
-
-// ------------------------------------
-// BLOG ROUTES
-// ------------------------------------
-
 app.use("/api/blogs", blogRoutes);
 
 // ------------------------------------
-// 404 - ROUTE NOT FOUND
+// 404 HANDLER
 // ------------------------------------
 
 app.use((req, res) => {
@@ -137,7 +124,7 @@ app.use((error, req, res, next) => {
     });
   }
 
-  res.status(error.status || 500).json({
+  return res.status(error.status || 500).json({
     success: false,
     message: error.message || "Internal server error",
   });
@@ -154,16 +141,13 @@ const startServer = () => {
     console.log(`Server: http://${HOST}:${PORT}`);
     console.log("------------------------------------");
 
-    // Check database connection
     try {
       const connected = await checkDatabaseConnection();
 
       if (connected) {
         console.log("MySQL / TiDB database connected successfully!");
       } else {
-        console.error(
-          "WARNING: Server is running, but database is unavailable."
-        );
+        console.error("WARNING: Database connection failed.");
       }
     } catch (error) {
       console.error("Database connection error:", error.message);
